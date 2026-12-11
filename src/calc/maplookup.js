@@ -76,3 +76,38 @@ export function sheetBounds(grid) {
     };
   });
 }
+
+const COUNTRY = { PA: 'Panamá', CR: 'Costa Rica', CO: 'Colombia' };
+
+function inRing(ring, lon, lat) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * País del punto según el mapa base (basemap.json): { code: 'PA'|'CR'|'CO', name } o null en el mar
+ * o fuera del mapa base. Los mapas REP sólo valen en territorio panameño y su mar cercano.
+ */
+export function countryAt(basemap, lon, lat) {
+  for (const p of basemap?.polys || []) {
+    if (inRing(p.r, lon, lat)) return { code: p.c, name: COUNTRY[p.c] || p.c };
+  }
+  return null;
+}
+
+/**
+ * lookup() que además descarta puntos en territorio de otro país: status 'otroPais'.
+ * Sin basemap equivale a lookup().
+ */
+export function lookupInPanama(grid, basemap, lon, lat) {
+  const r = lookup(grid, lon, lat);
+  if (!r || !basemap) return r;
+  const c = countryAt(basemap, lon, lat);
+  if (c && c.code !== 'PA') return { ...r, status: 'otroPais', country: c.name };
+  return r;
+}

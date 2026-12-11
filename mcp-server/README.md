@@ -34,7 +34,7 @@ Para un archivo de configuración JSON (`mcpServers`):
 | `forcecalc_lookup_ss_s1` | Ss y S1 de los mapas de aceleraciones espectrales del REP (§5.12). |
 | `forcecalc_seismic_parameters` | Fa, Fv, SDS, SD1, T0, Ts, TL, I, categoría de diseño sísmico y Sa(T). |
 | `forcecalc_wind_pressure` | V de la Tabla 4.1 y perfil qz = 0.613·Kz·Kzt·Kd·V²·I. |
-| `forcecalc_list_systems` | Sistemas de las Tablas 12.2-1 y 15.4-2, con R, Ω0, Cd y restricciones NP. |
+| `forcecalc_list_systems` | Sistemas de las Tablas 12.2-1 y 15.4-2, con R, Ω0, Cd y límites de altura por categoría sísmica (NL, NP o hn máx.). |
 
 Cada herramienta acepta `response_format`: `markdown`, un resumen con tablas, o `json`, el resultado
 completo del motor con combinaciones LRFD/ASD, envolvente por cara y geometría.

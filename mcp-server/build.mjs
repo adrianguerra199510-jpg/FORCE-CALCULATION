@@ -95,5 +95,6 @@ for (const [pkg, short] of [['barlow', 'barlow'], ['barlow-semi-condensed', 'bar
 }
 copyFileSync('node_modules/@resvg/resvg-wasm/index_bg.wasm', 'dist/resvg.wasm');
 copyFileSync('../src/data/rep-maps/grid.json', 'dist/grid.json');
+copyFileSync('../src/data/basemap.json', 'dist/basemap.json');
 cpSync('../src/data/rep-maps/sheets', 'dist/sheets', { recursive: true });
-console.log('dist/ listo: index.js, viewer-bundle.js, grid.json, resvg.wasm, fonts/, sheets/');
+console.log('dist/ listo: index.js, viewer-bundle.js, grid.json, basemap.json, resvg.wasm, fonts/, sheets/');

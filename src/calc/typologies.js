@@ -4,6 +4,7 @@ import * as S from './seismic.js';
 import { REP } from './rep.js';
 import { findSystem, systemWarnings, BUILDING_SYSTEMS } from './systems.js';
 import { envelopeNave, envelopeEdificio, envelopeGenerico } from './envelope.js';
+import { validateProject, InputError } from './validate.js';
 
 const G_ACC = 9.81;
 const GAMMA_W = 9.81; // kN/m³
@@ -118,7 +119,7 @@ export function computeEdificio(project) {
       Tuser: +(dir === 'X' ? e.Tx : e.Ty) || null, levels, kind: 'building',
     });
     seismic.directions[dir] = r;
-    warnings.push(...systemWarnings(sys, p.sdc));
+    for (const m of systemWarnings(sys, p.sdc, { hn: H, stories: n, roofDL: +e.wRoof })) if (!warnings.includes(m)) warnings.push(m);
   }
 
   const ctx = windCtx(project, W.KD.building);
@@ -201,7 +202,7 @@ export function computeNave(project) {
   const p = seismicCommon(project);
   const warnings = stdWarnings(p, project);
   const sys = findSystem(nv.system);
-  warnings.push(...systemWarnings(sys, p.sdc));
+  warnings.push(...systemWarnings(sys, p.sdc, { hn: hr, stories: 1, roofDL: +nv.wRoof }));
   const Wroof = +nv.wRoof * S_ * Lg;
   const Wtot = Wroof + +nv.wWalls;
   const levels = [{ name: 'Techo', h, w: Wtot }];
@@ -435,9 +436,9 @@ export function computeTanque(project) {
   }
   const p = seismicCommon(project);
   warnings.unshift(...stdWarnings(p, project));
-  let sys = findSystem(k.system);
-  if (onGround && !sys.id.startsWith('G')) sys = findSystem('G1');
-  if (!onGround && sys.id.startsWith('G')) sys = findSystem('T1');
+  let sys = findSystem(k.system, 'nonbuilding');
+  if (onGround && !sys.id.startsWith('G')) sys = findSystem('G1', 'nonbuilding');
+  if (!onGround && sys.id.startsWith('G')) sys = findSystem('T1', 'nonbuilding');
   const r = S.equivalentLateralForce({ p, system: sys, hn: Htot - base, Tuser: T, levels, kind: 'nonbuildingNotSimilar' });
   r.Tsource = Tmethod;
   const seismic = { params: p, directions: { X: r } };
@@ -751,7 +752,7 @@ export function computeGenerico(project) {
   }
   const r = S.equivalentLateralForce({ p, system: sys, hn: top, periodType: sys.periodType || 'other', Tuser, levels, kind });
   if (Tsrc) r.Tsource = Tsrc;
-  warnings.push(...systemWarnings(sys, p.sdc));
+  if (kind === 'building') warnings.push(...systemWarnings(sys, p.sdc, { hn: top }));
   const seismic = { params: p, directions: { X: r }, kind };
 
   // ---- viento
@@ -865,6 +866,8 @@ export function computeGenerico(project) {
 }
 
 export function compute(project) {
+  const errors = validateProject(project);
+  if (errors.length) throw new InputError(errors);
   switch (project.typology) {
     case 'edificio': {
       const r = computeEdificio(project);

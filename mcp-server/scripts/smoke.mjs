@@ -61,7 +61,22 @@ assert.equal(ed.structuredContent.input.site.source, 'mapa');
 // Genérico con un volumen parcial
 await call('forcecalc_compute', { typology: 'generico', structure: { volumes: [{ shape: 'cyl', bx: 5, h: 10, z0: 0, nCols: 0, roof: 'plano' }] } });
 
-await call('forcecalc_list_systems', { kind: 'edificio' });
+const sys = await call('forcecalc_list_systems', { kind: 'edificio' });
+assert.match(txt(sys), /hn máx\. SDC D/);
+assert.match(txt(sys), /\| A1 \|.*\| 48\.8 m \(160 ft\) \|/);
+
+// FC-P05/P06/P16: límites de la Tabla 12.2-1 en SDC D
+const omf = await call('forcecalc_compute', { typology: 'edificio', site: { Ss: 1.0, S1: 0.4 }, structure: { nStories: 8, firstStoryHeight: 4, storyHeight: 3.2, systemX: 'C4', systemY: 'C3' } });
+assert.match(txt(omf), /\(C4\) no está permitido/);
+assert.match(txt(omf), /\(C3\) excede el límite de altura .* 26\.4 m > 10\.7 m/);
+const a1 = await call('forcecalc_compute', { typology: 'edificio', structure: { nStories: 25, firstStoryHeight: 4, storyHeight: 3.2, systemX: 'A1', systemY: 'A1' } });
+assert.match(txt(a1), /80\.8 m > 48\.8 m/);
+
+// FC-P20: la valla de azotea muestra Fp del componente en la salida de texto
+const roof = await call('forcecalc_compute', { typology: 'valla', structure: { apoyo: 'azotea' } });
+assert.match(txt(roof), /Componente no estructural sobre la edificación/);
+assert.match(txt(roof), /\*\*Fp = \d+\.\d kN\*\*/);
+assert.match(txt(roof), /nivel de servicio/);
 
 // Errores legibles
 const bad = await client.callTool({ name: 'forcecalc_compute', arguments: { typology: 'nave', structure: { pisos: 3 } } });
@@ -69,6 +84,22 @@ assert.equal(bad.isError, true);
 assert.match(bad.content[0].text, /Claves válidas/);
 const out = await client.callTool({ name: 'forcecalc_lookup_ss_s1', arguments: { lat: 8.98, lon: 79.52 } });
 assert.equal(out.isError, true);
+// FC-P07/P17: entradas fuera de rango y sitios fuera de Panamá
+const err = async (args, re) => {
+  const r = await client.callTool({ name: 'forcecalc_compute', arguments: args });
+  assert.equal(r.isError, true, JSON.stringify(args));
+  assert.match(r.content[0].text, re);
+};
+await err({ typology: 'edificio', structure: { nStories: -3 } }, /número de pisos: debe ser mayor o igual a 1/);
+await err({ typology: 'nave', structure: { span: -30, length: -60 } }, /Nave – luz: debe ser mayor que 0 m[\s\S]*longitud/);
+await err({ typology: 'torre', structure: { H: 5000, bBase: 900, wBase: 1e6 } }, /altura H[\s\S]*ancho en la base[\s\S]*peso por metro en la base/);
+await err({ typology: 'edificio', site: { lat: 8.53, lon: -82.86 } }, /está en Costa Rica, fuera de Panamá/);
+await err({ typology: 'edificio', site: { lat: 7.6, lon: -77.3 } }, /está en Colombia/);
+await err({ typology: 'edificio', site: { lat: 40.4, lon: -3.7 } }, /fuera de Panamá y de la grilla/);
+const cr = await call('forcecalc_lookup_ss_s1', { lat: 8.53, lon: -82.86 });
+assert.equal(cr.structuredContent.status, 'otroPais');
+const vneg = await client.callTool({ name: 'forcecalc_compute', arguments: { typology: 'edificio', wind: { Voverride: -120 } } });
+assert.equal(vneg.isError, true);
 
 // Reporte Word para cada tipología (sin navegador) y Word + PDF de un edificio con mapas
 const paths = (r) => [...txt(r).matchAll(/`([^`]+\.(?:docx|pdf|html))`/g)].map((m) => m[1]);

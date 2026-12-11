@@ -63,7 +63,8 @@ function seismicSection(r: Obj): string {
     ),
   );
   const dirs = Object.entries(s.directions ?? {}) as [string, Obj][];
-  out.push(
+  if (s.component) out.push("", componentSection(s.component));
+  if (dirs.length) out.push(
     "",
     table(
       dirs.map(([d, e]) => ({ d, ...e })),
@@ -84,6 +85,36 @@ function seismicSection(r: Obj): string {
     if (Array.isArray(e.levels) && e.levels.length) {
       out.push("", `### Distribución vertical — Sismo ${d} (k = ${num(e.k, 3)})`, table(e.levels, levelCols));
     }
+  }
+  return out.join("\n");
+}
+
+/** Valla u otro elemento sobre una edificación: componente no estructural (ASCE 7-05 Cap. 13). */
+function componentSection(c: Obj): string {
+  const out: string[] = [
+    "### Componente no estructural sobre la edificación (ASCE 7-05 §13.3)",
+    `Fp = 0.4·ap·SDS·Wp·(1 + 2z/h)/(Rp/Ip), con 0.3·SDS·Ip·Wp ≤ Fp ≤ 1.6·SDS·Ip·Wp. **Fp = ${num(c.Fp, 1)} kN** (${c.governs ?? "—"}).`,
+    "",
+    table(
+      [c],
+      [
+        { key: "ap", label: "ap", digits: 2 },
+        { key: "Rp", label: "Rp", digits: 2 },
+        { key: "Ip", label: "Ip", digits: 2 },
+        { key: "Wp", label: "Wp (kN)", digits: 1 },
+        { key: "z", label: "z (m)", digits: 2 },
+        { key: "h", label: "h (m)", digits: 2 },
+        { key: "Fcalc", label: "Fp Ec. 13.3-1 (kN)", digits: 1 },
+        { key: "Fmin", label: "Fp mín. (kN)", digits: 1 },
+        { key: "Fmax", label: "Fp máx. (kN)", digits: 1 },
+        { key: "Fp", label: "Fp diseño (kN)", digits: 1 },
+        { key: "Fv", label: "Fv = 0.2·SDS·Wp (kN)", digits: 1 },
+        { key: "Mbase", label: "M en la base (kN·m)", digits: 1 },
+      ],
+    ),
+  ];
+  if (Array.isArray(c.levels) && c.levels.length) {
+    out.push("", "Reparto de Fp en altura (proporcional al peso):", table(c.levels, levelCols));
   }
   return out.join("\n");
 }
@@ -201,8 +232,11 @@ export function summarize(r: Obj, title: string): string {
   }
   out.push(
     "",
-    "_Cargas de viento de servicio (REP-2021 §4.2). Combinaciones LRFD/ASD, envolvente por cara y geometría completa: " +
-      "llamar con response_format='json'._",
+    "**Nivel de las cargas.** El viento se da a nivel de servicio (REP-2021 §4.2; ASCE 7-05 con factor de carga 1.6 en LRFD y 1.0 en ASD). " +
+      "Si otro programa (p. ej. TerraStruct) espera viento a nivel último (ASCE 7-10 o posterior, factor 1.0), multiplique estas fuerzas por 1.6 " +
+      "o use la combinación LRFD. El sismo (V, Fp) está a nivel de resistencia (factor 1.0 en LRFD, 0.7 en ASD).",
+    "",
+    "_Combinaciones LRFD/ASD, envolvente por cara y geometría completa: llamar con response_format='json'._",
   );
   return out.join("\n");
 }

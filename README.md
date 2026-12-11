@@ -26,6 +26,20 @@ Disposiciones propias del REP-2021 incluidas:
 - **TL = 10 s** (§5.13).
 - Ss y S1 de los **mapas de aceleraciones espectrales** (§5.12).
 
+## Comprobaciones de los datos
+
+- **Rangos de entrada.** Antes de calcular se revisan los datos: número de pisos entero ≥ 1, dimensiones y
+  alturas positivas, pesos no negativos, solidez entre 0 y 1, velocidad de viento positiva, etc. Si algo está
+  fuera de rango la app no calcula y lista cada dato a corregir (también en el servidor MCP).
+- **Sistemas sismorresistentes.** Para edificios se aplica la Tabla 12.2-1 de ASCE 7-05 con sus límites por
+  categoría de diseño sísmico: advierte si el sistema no está permitido (NP) o si hn supera la altura máxima
+  (p. ej. muros especiales de concreto 48.8 m en SDC D, IMF de acero 10.7 m, columnas en voladizo 10.7 m).
+  Los pórticos OMF/IMF de acero de un piso con techo liviano se aceptan por la excepción de §12.2.5.6/§12.2.5.7.
+- **Sitio.** Un punto del mapa en Costa Rica o Colombia, o sin cobertura de los mapas REP digitalizados,
+  no toma Ss ni S1 del mapa: hay que ingresarlos a mano.
+- **Nivel de las cargas.** El viento es de servicio (REP-2021 §4.2) y el sismo de resistencia. Un programa que
+  espere viento último (ASCE 7-10 o posterior) debe recibir las fuerzas de viento multiplicadas por 1.6.
+
 ## Entorno de exposición en el visor
 
 La casilla **Entorno** dibuja un esquema de la categoría de exposición alrededor de la
@@ -70,13 +84,13 @@ Precisión, medida con validación cruzada sobre las propias etiquetas de los ma
 
 ## Descarga (Windows)
 
-**[ForceCalculation-REP2021-Setup-1.3.2.exe](https://github.com/adrianguerra199510-jpg/FORCE-CALCULATION/raw/claude/peaceful-albattani-qsadrr/instalador/ForceCalculation-REP2021-Setup-1.3.2.exe)** (93 MB, Windows 10/11 de 64 bits)
+**[ForceCalculation-REP2021-Setup-1.3.3.exe](https://github.com/adrianguerra199510-jpg/FORCE-CALCULATION/raw/claude/peaceful-albattani-qsadrr/instalador/ForceCalculation-REP2021-Setup-1.3.3.exe)** (93 MB, Windows 10/11 de 64 bits)
 
 1. Descarga y ejecuta el instalador. Permite elegir la carpeta y crea accesos directos en el escritorio y en el menú Inicio.
 2. El instalador no está firmado digitalmente. Windows SmartScreen mostrará "Windows protegió su PC": haz clic en **Más información → Ejecutar de todas formas**.
 3. Los proyectos se guardan como `.fcp`; el instalador asocia esa extensión con la app.
 
-SHA-256: `4410bdfc885a9878a7b7b07bfc2d5e8c4459c9028b6c3244bb6162fd2f65ec03`
+SHA-256: `a58c9df697ccd8ff8967ef7871d40828ef34e47c326b8ef0972412b6885201ac`
 
 ## Instalación y uso (desde el código)
 
@@ -96,7 +110,7 @@ Generar el instalador de Windows (desde Windows):
 npm run dist
 ```
 
-El instalador queda en `dist/ForceCalculation-REP2021-Setup-1.3.2.exe`.
+El instalador queda en `dist/ForceCalculation-REP2021-Setup-1.3.3.exe`.
 
 Flujo de trabajo:
 

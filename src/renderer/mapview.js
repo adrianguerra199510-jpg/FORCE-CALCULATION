@@ -1,6 +1,6 @@
 // Mapa de ubicación unificado: grilla Ss/S1 digitalizada + contorno de Panamá + hojas REP
 // escaneadas, dibujadas georreferenciadas en un solo visor.
-import { lookup, sheetsAt, sheetBounds, COVERAGE_MAX_KM } from '../calc/maplookup.js';
+import { lookupInPanama, sheetsAt, sheetBounds, COVERAGE_MAX_KM } from '../calc/maplookup.js';
 
 const BBOX = { lon0: -83.15, lon1: -77.05, lat0: 6.95, lat1: 9.75 };
 const KX = Math.cos((8.35 * Math.PI) / 180);
@@ -144,13 +144,13 @@ export class MapView {
     this.stage.addEventListener('mousemove', (e) => {
       if (e.target.closest('.map-ctrl, .map-card, .map-mini')) return (this.hover.hidden = true);
       const { lon, lat } = this.toLonLat(e);
-      const r = lookup(this.grid, lon, lat);
+      const r = this.lookup(lon, lat);
       if (!r) return (this.hover.hidden = true);
       this.hover.hidden = false;
       const rect = this.stage.getBoundingClientRect();
       this.hover.style.left = e.clientX - rect.left + 14 + 'px';
       this.hover.style.top = e.clientY - rect.top + 14 + 'px';
-      this.hover.textContent = r.status === 'fuera' ? `${lat.toFixed(3)}, ${lon.toFixed(3)} · sin cobertura` : `${lat.toFixed(3)}, ${lon.toFixed(3)} · Ss ${r.Ss.toFixed(2)} · S1 ${r.S1.toFixed(2)}`;
+      this.hover.textContent = r.status === 'otroPais' ? `${lat.toFixed(3)}, ${lon.toFixed(3)} · ${r.country}` : r.status === 'fuera' ? `${lat.toFixed(3)}, ${lon.toFixed(3)} · sin cobertura` : `${lat.toFixed(3)}, ${lon.toFixed(3)} · Ss ${r.Ss.toFixed(2)} · S1 ${r.S1.toFixed(2)}`;
     });
     this.stage.addEventListener('mouseleave', () => (this.hover.hidden = true));
     new ResizeObserver(() => this.draw()).observe(this.stage);
@@ -164,6 +164,11 @@ export class MapView {
     const lonAt = (x) => sh.fx.a * (x / c.scale + c.ox) + sh.fx.b;
     const latAt = (y) => sh.fy.a * (y / c.scale + c.oy) + sh.fy.b;
     return { nlon0: lonAt(NEAT.x0), nlon1: lonAt(NEAT.x1), nlat1: latAt(NEAT.y0), nlat0: latAt(NEAT.y1) };
+  }
+
+  /** Ss/S1 del punto; status 'otroPais' si cae en Costa Rica o Colombia. */
+  lookup(lon, lat) {
+    return lookupInPanama(this.grid, this.basemap, lon, lat);
   }
 
   /** Hojas que contienen el punto, primero la que lo tiene dentro de su marco interior. */
@@ -367,12 +372,13 @@ export class MapView {
 
   renderCard() {
     if (!this.point) return;
-    const r = lookup(this.grid, this.point.lon, this.point.lat);
+    const r = this.lookup(this.point.lon, this.point.lat);
     const sh = this.sheetsHere(this.point.lon, this.point.lat).slice(0, 1);
     const { lat, lon } = this.point;
     const coord = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(4)}° ${lon <= 0 ? 'O' : 'E'}`;
     let body;
     if (!r) body = '<p class="warn">El punto está fuera del área de los mapas.</p>';
+    else if (r.status === 'otroPais') body = `<p class="warn">El punto está en ${r.country}: los mapas del REP sólo valen en Panamá. Revisa la ubicación.</p>`;
     else if (r.status === 'fuera') body = `<p class="warn">Sin cobertura REP-2014 (contorno a ${r.distKm} km). Ingresa Ss y S1 manualmente.</p>`;
     else body = `<div class="card-vals"><span class="tag big">Ss ${r.Ss.toFixed(2)} g</span><span class="tag big">S1 ${r.S1.toFixed(2)} g</span></div>
       <p class="${r.status === 'baja' ? 'warn-inline' : 'muted'}">${r.status === 'baja' ? 'Confianza baja: ' : ''}contorno más cercano a ${r.distKm} km</p>`;
@@ -386,7 +392,7 @@ export class MapView {
   }
 
   emit() {
-    const r = lookup(this.grid, this.point.lon, this.point.lat);
+    const r = this.lookup(this.point.lon, this.point.lat);
     if (r) this.onPick({ lon: this.point.lon, lat: this.point.lat, ...r });
   }
 

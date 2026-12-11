@@ -169,7 +169,7 @@ export function buildReportModel(project, res, images) {
   h1(res.envelope ? '9. Observaciones' : '8. Observaciones');
   if (res.warnings.length) for (const w of res.warnings) note(w, 'warn');
   else para('Sin observaciones adicionales sobre los datos de entrada.');
-  note('Las fuerzas sísmicas están a nivel de resistencia (E = ρ·QE ± 0.2·SDS·D) y las de viento a nivel de servicio (REP-2021 §4.2). Compararlas directamente requiere aplicar los factores de las combinaciones de carga.');
+  note('Las fuerzas sísmicas están a nivel de resistencia (E = ρ·QE ± 0.2·SDS·D) y las de viento a nivel de servicio (REP-2021 §4.2). Compararlas directamente requiere aplicar los factores de las combinaciones de carga. Si un programa de análisis espera el viento a nivel último (ASCE 7-10 o posterior, factor 1.0W), multiplicar las fuerzas de viento de esta memoria por 1.6.');
   note('Este reporte es una herramienta de apoyo. El ingeniero responsable debe verificar los datos de entrada, la aplicabilidad de cada procedimiento y los resultados.');
 
   const typ = TYPOLOGIES[res.typology];

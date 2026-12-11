@@ -143,7 +143,11 @@ function onMapPick(r) {
   const s = state.project.site;
   s.lat = +r.lat.toFixed(5);
   s.lon = +r.lon.toFixed(5);
-  if (r.status !== 'fuera') {
+  if (r.status === 'otroPais') {
+    s.source = 'manual';
+    s.mapDistKm = r.distKm;
+    toast(`El punto está en ${r.country}, fuera de Panamá: los mapas REP no aplican. Revisa la ubicación.`);
+  } else if (r.status !== 'fuera') {
     s.Ss = r.Ss;
     s.S1 = r.S1;
     s.source = 'mapa';
@@ -177,7 +181,7 @@ function doCompute(resetCamera) {
     state.error = null;
   } catch (e) {
     state.res = null;
-    state.error = e.message;
+    state.error = e.errors || [e.message];
   }
   renderWindV();
   renderSummary();
@@ -301,7 +305,8 @@ function renderSummary() {
   const el = $('#summary');
   const s = state.project.site;
   if (!state.res) {
-    el.innerHTML = `<h3>No se pudo calcular</h3><ul class="warnings"><li>${state.error}</li></ul>`;
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    el.innerHTML = `<h3>No se pudo calcular</h3><p class="muted">Corrige los datos de entrada:</p><ul class="warnings">${state.error.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`;
     return;
   }
   const r = state.res;

@@ -16,13 +16,13 @@ import { compute, defaultProject, TYPOLOGIES } from "../../src/calc/typologies.j
 import * as S from "../../src/calc/seismic.js";
 import * as W from "../../src/calc/wind.js";
 import { REP, basicWindSpeed, REFERENCES } from "../../src/calc/rep.js";
-import { BUILDING_SYSTEMS, NONBUILDING_SYSTEMS } from "../../src/calc/systems.js";
-import { lookup as mapLookup, COVERAGE_WARN_KM, COVERAGE_MAX_KM } from "../../src/calc/maplookup.js";
+import { BUILDING_SYSTEMS, NONBUILDING_SYSTEMS, limitText } from "../../src/calc/systems.js";
+import { lookupInPanama, COVERAGE_WARN_KM, COVERAGE_MAX_KM } from "../../src/calc/maplookup.js";
 import { SECTIONS, OCCUPANCY } from "../../src/renderer/forms.js";
 import { summarize, table, num, type Obj } from "./format.js";
 import { generateReport, defaultOutputDir, openFile } from "./report.js";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const CHARACTER_LIMIT = 100_000;
 
 // ---------- utilidades ----------
@@ -42,31 +42,53 @@ function deepMerge(base: Obj, over: Obj): Obj {
   return out;
 }
 
-let gridCache: Obj | null = null;
-function loadGrid(): Obj {
-  if (gridCache) return gridCache;
+const dataCache: Record<string, Obj | null> = {};
+/** Lee un JSON de datos: junto al servidor empaquetado (dist/) o desde src/data al ejecutar desde el código. */
+function loadData(file: string, srcRel: string, required: boolean): Obj | null {
+  if (file in dataCache) return dataCache[file];
   const here = dirname(fileURLToPath(import.meta.url));
-  const candidates = [join(here, "grid.json"), join(here, "..", "..", "src", "data", "rep-maps", "grid.json")];
-  for (const p of candidates) {
+  for (const p of [join(here, file), join(here, "..", "..", "src", "data", srcRel)]) {
     try {
-      gridCache = JSON.parse(readFileSync(p, "utf8")) as Obj;
-      return gridCache;
+      dataCache[file] = JSON.parse(readFileSync(p, "utf8")) as Obj;
+      return dataCache[file];
     } catch {
       /* siguiente candidato */
     }
   }
-  throw new Error("No se encontró la grilla de mapas REP (grid.json). Reinstale el servidor MCP.");
+  if (required) throw new Error(`No se encontró ${file}. Reinstale el servidor MCP.`);
+  dataCache[file] = null;
+  return null;
 }
+const loadGrid = () => loadData("grid.json", "rep-maps/grid.json", true) as Obj;
+const loadBasemap = () => loadData("basemap.json", "basemap.json", false);
 
 function spectralLookup(lat: number, lon: number) {
-  const r = mapLookup(loadGrid(), lon, lat) as Obj | null;
+  const r = lookupInPanama(loadGrid(), loadBasemap(), lon, lat) as Obj | null;
   if (!r) {
     throw new Error(
-      `El punto (lat ${lat}, lon ${lon}) está fuera de la grilla de los mapas REP (lat 7.0–9.7, lon −83.1 a −77.1). ` +
+      `El punto (lat ${lat}, lon ${lon}) está fuera de Panamá y de la grilla de los mapas REP (lat 7.0–9.7, lon −83.1 a −77.1). ` +
         "Verifique que la longitud sea negativa (oeste) o ingrese Ss y S1 manualmente.",
     );
   }
   return r;
+}
+
+/** Ss/S1 del mapa para calcular: rechaza puntos en otro país o sin cobertura de los mapas. */
+function spectralForDesign(lat: number, lon: number) {
+  const m = spectralLookup(lat, lon);
+  if (m.status === "otroPais") {
+    throw new Error(
+      `El punto (lat ${lat}, lon ${lon}) está en ${m.country}, fuera de Panamá: los mapas del REP no aplican. ` +
+        "Revise las coordenadas o, si el sitio es correcto, ingrese Ss y S1 de la norma que corresponda.",
+    );
+  }
+  if (m.status === "fuera") {
+    throw new Error(
+      `El punto (lat ${lat}, lon ${lon}) está a ${m.distKm} km del contorno digitalizado más cercano, fuera de la cobertura de los mapas REP ` +
+        `(más de ${COVERAGE_MAX_KM} km). Lea Ss y S1 en los mapas oficiales del REP-2021 e ingréselos en site.Ss y site.S1.`,
+    );
+  }
+  return m;
 }
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -217,7 +239,7 @@ function buildAndCompute({ typology, site, wind, structure, project_name, meta }
   const notes: string[] = [];
   const siteIn: Obj = { ...(site ?? {}) };
   if (siteIn.lat !== undefined && siteIn.lon !== undefined && (siteIn.Ss === undefined || siteIn.S1 === undefined)) {
-    const m = spectralLookup(siteIn.lat, siteIn.lon);
+    const m = spectralForDesign(siteIn.lat, siteIn.lon);
     siteIn.Ss ??= m.Ss;
     siteIn.S1 ??= m.S1;
     siteIn.source = "mapa";
@@ -415,13 +437,22 @@ Ejemplo: Ciudad de Panamá -> lat=8.98, lon=-79.52`,
         Ss: z.number(),
         S1: z.number(),
         distKm: z.number(),
-        status: z.enum(["ok", "baja", "fuera"]),
+        status: z.enum(["ok", "baja", "fuera", "otroPais"]),
+        country: z.string().optional(),
+        note: z.string().optional(),
       }),
       annotations: ro,
     },
     async ({ lat, lon }) => {
       const m = spectralLookup(lat, lon);
-      const data = { lat, lon, Ss: m.Ss as number, S1: m.S1 as number, distKm: m.distKm as number, status: m.status as "ok" | "baja" | "fuera" };
+      const status = m.status as "ok" | "baja" | "fuera" | "otroPais";
+      const note =
+        status === "otroPais"
+          ? `El punto está en ${m.country}: los mapas del REP sólo valen en Panamá; estos valores no deben usarse.`
+          : status === "fuera"
+            ? `Sin cobertura de los mapas digitalizados (contorno a ${m.distKm} km): leer Ss y S1 en los mapas oficiales.`
+            : undefined;
+      const data = { lat, lon, Ss: m.Ss as number, S1: m.S1 as number, distKm: m.distKm as number, status, ...(m.country ? { country: m.country as string } : {}), ...(note ? { note } : {}) };
       return json(data);
     },
   );
@@ -512,7 +543,7 @@ Ejemplo: Ciudad de Panamá -> lat=8.98, lon=-79.52`,
     "forcecalc_list_systems",
     {
       title: "Sistemas sísmicos resistentes",
-      description: `Lista los sistemas resistentes a sismo disponibles con su id, R, Ω0 y Cd: edificios (ASCE 7-05 Tabla 12.2-1) y no-edificios (Tabla 15.4-2). Los ids se usan en structure.systemX/systemY/system de forcecalc_compute.`,
+      description: `Lista los sistemas resistentes a sismo disponibles con su id, R, Ω0, Cd y, para edificios, el límite de altura por categoría de diseño sísmico (NL sin límite, NP no permitido): edificios (ASCE 7-05 Tabla 12.2-1) y no-edificios (Tabla 15.4-2). Los ids se usan en structure.systemX/systemY/system de forcecalc_compute.`,
       inputSchema: z.strictObject({
         kind: z.enum(["edificio", "no_edificio", "todos"]).default("todos").describe("Qué tabla listar"),
         response_format: ResponseFormat,
@@ -530,7 +561,10 @@ Ejemplo: Ciudad de Panamá -> lat=8.98, lon=-79.52`,
         { key: "R", label: "R" },
         { key: "Omega0", label: "Ω0" },
         { key: "Cd", label: "Cd" },
-        { key: (s: Obj) => (s.np ? s.np.join(", ") : undefined), label: "No permitido en SDC" },
+        ...(["C", "D", "E", "F"] as const).map((sdc) => ({
+          key: (s: Obj) => (s.lim ? limitText(s, sdc) : undefined),
+          label: `hn máx. SDC ${sdc}`,
+        })),
       ];
       const out: string[] = [];
       if (b.length) out.push("## Edificios (Tabla 12.2-1)", table(b, cols, 200));
